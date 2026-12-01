@@ -10,6 +10,7 @@ import com.stripe.param.CustomerCreateParams;
 
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
@@ -20,7 +21,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -49,6 +49,27 @@ import io.kestra.core.models.annotations.PluginProperty;
                     metadata:
                       plan: "pro"
                       signup_source: "landing_page"
+                """
+        ),
+        @Example(
+            title = "Create a customer through an authenticated HTTP proxy",
+            full = true,
+            code = """
+                id: create_customer_via_proxy
+                namespace: company.team
+
+                tasks:
+                  - id: create_customer
+                    type: io.kestra.plugin.stripe.customer.Create
+                    apiKey: "{{ secret('STRIPE_API_KEY') }}"
+                    name: "John Doe"
+                    email: "john@example.com"
+                    proxy:
+                      type: HTTP
+                      address: proxy.example.com
+                      port: 3128
+                      username: "{{ secret('PROXY_USERNAME') }}"
+                      password: "{{ secret('PROXY_PASSWORD') }}"
                 """
         )
     }
