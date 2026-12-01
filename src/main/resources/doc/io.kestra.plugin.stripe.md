@@ -6,6 +6,8 @@ Manage customers, payments, and webhooks in Stripe from Kestra flows.
 
 Set `apiKey` to your Stripe secret key (starts with `sk_`). Store it in a [secret](https://kestra.io/docs/concepts/secret) and set it on each task.
 
+To reach Stripe through a proxy, set the optional `proxy` property (`type: HTTP`, `address`, `port`). Only HTTP proxies are supported; `username` and `password` are sent as Basic proxy authentication, so render them from secrets. It has no effect on `webhook.HandleEvent`, which makes no network call.
+
 ## Tasks
 
 **Balance** — `balance.Retrieve` fetches the current account balance.

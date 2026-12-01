@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
@@ -119,9 +120,19 @@ class KestraStripeHttpClient extends HttpClient {
 
         var content = request.content();
         if (content != null) {
+            // Apache's ContentType.create rejects parameters, so the charset must be passed separately.
+            var parsed = content.contentType().split(";");
+            var charset = StandardCharsets.UTF_8;
+            for (var parameter : parsed) {
+                var keyValue = parameter.trim().split("=", 2);
+                if (keyValue.length == 2 && "charset".equalsIgnoreCase(keyValue[0])) {
+                    charset = Charset.forName(keyValue[1].trim());
+                }
+            }
             builder.body(
                 HttpRequest.ByteArrayRequestBody.builder()
-                    .contentType(content.contentType())
+                    .contentType(parsed[0].trim())
+                    .charset(charset)
                     .content(content.byteArrayContent())
                     .build()
             );

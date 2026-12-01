@@ -28,7 +28,10 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @Schema(
     title = "Validate and parse Stripe webhooks",
-    description = "Validates Stripe webhook signatures with the endpoint secret, then returns the event id/type plus the deserialized data map. The `proxy` property has no effect here because signature verification is local and makes no Stripe API call. Fails fast on signature mismatch; provide the raw request body and the `Stripe-Signature` header as received."
+    description = """
+        Validates Stripe webhook signatures with the endpoint secret, then returns the event id/type plus the deserialized data map. \
+        The `proxy` property has no effect here because signature verification is local and makes no Stripe API call. \
+        Fails fast on signature mismatch; provide the raw request body and the `Stripe-Signature` header as received."""
 )
 @Plugin(
     examples = {

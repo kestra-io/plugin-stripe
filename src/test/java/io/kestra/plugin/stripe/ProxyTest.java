@@ -3,6 +3,7 @@ package io.kestra.plugin.stripe;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.ConnectException;
 import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.ServerSocket;
@@ -21,8 +22,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.stripe.StripeClient;
 import com.stripe.exception.ApiConnectionException;
 import com.stripe.exception.InvalidRequestException;
+import com.stripe.param.CustomerCreateParams;
 
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.junit.annotations.KestraTest;
@@ -52,7 +55,7 @@ class ProxyTest {
     private volatile String stubBody = BALANCE_JSON;
     private final List<Seen> seen = new CopyOnWriteArrayList<>();
 
-    private record Seen(String requestLine, Map<String, String> headers) {
+    private record Seen(String requestLine, Map<String, String> headers, String body) {
         String proxyAuthorization() {
             return headers.get("proxy-authorization");
         }
@@ -99,8 +102,8 @@ class ProxyTest {
                 headers.put(line.substring(0, idx).toLowerCase(Locale.ROOT), line.substring(idx + 1).trim());
             }
             var length = Integer.parseInt(headers.getOrDefault("content-length", "0"));
-            in.readNBytes(length);
-            var entry = new Seen(requestLine, headers);
+            var requestBody = new String(in.readNBytes(length), StandardCharsets.UTF_8);
+            var entry = new Seen(requestLine, headers, requestBody);
             seen.add(entry);
 
             String response;
@@ -154,13 +157,44 @@ class ProxyTest {
             .build();
     }
 
+    private StripeClient stripe(AbstractStripe task, String apiBase, int maxNetworkRetries) throws Exception {
+        var runContext = runContextFactory.of(Map.of());
+        var location = AbstractStripe.validatedProxyLocation(runContext, task.getProxy());
+        var builder = StripeClient.builder()
+            .setApiKey(API_KEY)
+            .setHttpClient(new KestraStripeHttpClient(runContext, task.getProxy(), location))
+            .setMaxNetworkRetries(maxNetworkRetries);
+        if (apiBase != null) {
+            builder.setApiBase(apiBase);
+        }
+        return builder.build();
+    }
+
+    @Test
+    void shouldPostFormBodyThroughProxy() {
+        stubBody = "{\"object\":\"customer\",\"id\":\"cus_123\"}";
+        var task = task(httpProxy(PASSWORD));
+
+        var customer = assertTimeoutPreemptively(
+            Duration.ofSeconds(50),
+            () -> stripe(task, "http://api.stripe.test", 0).customers().create(CustomerCreateParams.builder().setName("John Doe").setEmail("john@example.com").build())
+        );
+
+        assertThat(customer.getId(), is("cus_123"));
+        var post = seen.stream().filter(s -> s.authenticated() && s.requestLine().startsWith("POST ")).toList();
+        assertThat(post, hasSize(1));
+        assertThat(post.getFirst().headers().get("content-type"), startsWith("application/x-www-form-urlencoded"));
+        assertThat(post.getFirst().headers().get("content-type").toLowerCase(Locale.ROOT), containsString("charset=utf-8"));
+        assertThat(post.getFirst().body(), allOf(containsString("name=John+Doe"), containsString("email=john%40example.com")));
+    }
+
     @Test
     void shouldAnswer407ThenSendAuthenticatedRequest() throws Exception {
         var task = task(httpProxy(PASSWORD));
 
         var balance = assertTimeoutPreemptively(
             Duration.ofSeconds(50),
-            () -> task.client(runContextFactory.of(Map.of()), "http://api.stripe.test", 0).balance().retrieve()
+            () -> stripe(task, "http://api.stripe.test", 0).balance().retrieve()
         );
 
         assertThat(balance.getAvailable(), hasSize(1));
@@ -181,7 +215,7 @@ class ProxyTest {
         // the proxy closes the tunnel once authenticated, so the call itself fails
         assertTimeoutPreemptively(
             Duration.ofSeconds(50),
-            () -> assertThrows(ApiConnectionException.class, () -> task.client(runContextFactory.of(Map.of()), null, 0).balance().retrieve())
+            () -> assertThrows(ApiConnectionException.class, () -> stripe(task, null, 0).balance().retrieve())
         );
 
         assertThat(seen, not(empty()));
@@ -195,7 +229,7 @@ class ProxyTest {
 
         var thrown = assertTimeoutPreemptively(
             Duration.ofSeconds(50),
-            () -> assertThrows(ApiConnectionException.class, () -> task.client(runContextFactory.of(Map.of()), "http://api.stripe.test", 0).balance().retrieve())
+            () -> assertThrows(ApiConnectionException.class, () -> stripe(task, "http://api.stripe.test", 0).balance().retrieve())
         );
 
         assertThat(thrown.getMessage(), containsString("Proxy authentication failed (407)"));
@@ -213,7 +247,7 @@ class ProxyTest {
 
         var thrown = assertTimeoutPreemptively(
             Duration.ofSeconds(50),
-            () -> assertThrows(InvalidRequestException.class, () -> task.client(runContextFactory.of(Map.of()), "http://api.stripe.test", 0).customers().retrieve("cus_x"))
+            () -> assertThrows(InvalidRequestException.class, () -> stripe(task, "http://api.stripe.test", 0).customers().retrieve("cus_x"))
         );
 
         assertThat(thrown.getStatusCode(), is(404));
@@ -235,11 +269,11 @@ class ProxyTest {
 
         var thrown = assertTimeoutPreemptively(
             Duration.ofSeconds(50),
-            () -> assertThrows(ApiConnectionException.class, () -> task.client(runContextFactory.of(Map.of()), "http://api.stripe.test", 1).balance().retrieve())
+            () -> assertThrows(ApiConnectionException.class, () -> stripe(task, "http://api.stripe.test", 1).balance().retrieve())
         );
 
         assertThat(thrown.getMessage(), containsString("127.0.0.1:" + closedPort));
-        assertThat(thrown.getCause(), instanceOf(java.net.ConnectException.class));
+        assertThat(thrown.getCause(), instanceOf(ConnectException.class));
     }
 
     @Test

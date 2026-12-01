@@ -39,37 +39,25 @@ public abstract class AbstractStripe extends Task implements StripeInterface {
      * Returns a configured Stripe client.
      */
     protected StripeClient client(RunContext runContext) throws IllegalVariableEvaluationException {
-        return client(runContext, null, null);
-    }
-
-    // apiBase and maxNetworkRetries let tests target a local stub with deterministic retries; null keeps the SDK defaults.
-    StripeClient client(RunContext runContext, String apiBase, Integer maxNetworkRetries) throws IllegalVariableEvaluationException {
         var rApiKey = runContext.render(this.apiKey)
             .as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("Stripe API key is required"));
 
-        var proxyLocation = validatedProxyLocation(runContext);
-        if (proxyLocation == null && apiBase == null && maxNetworkRetries == null) {
+        var proxyLocation = validatedProxyLocation(runContext, proxy);
+        if (proxyLocation == null) {
             return new StripeClient(rApiKey);
         }
 
-        var builder = StripeClient.builder().setApiKey(rApiKey);
-        if (proxyLocation != null) {
-            builder.setHttpClient(new KestraStripeHttpClient(runContext, proxy, proxyLocation));
-        }
-        if (apiBase != null) {
-            builder.setApiBase(apiBase);
-        }
-        if (maxNetworkRetries != null) {
-            builder.setMaxNetworkRetries(maxNetworkRetries);
-        }
-        return builder.build();
+        return StripeClient.builder()
+            .setApiKey(rApiKey)
+            .setHttpClient(new KestraStripeHttpClient(runContext, proxy, proxyLocation))
+            .build();
     }
 
     /**
      * Returns {@code host:port} of the configured proxy, or null when no proxy applies.
      */
-    private String validatedProxyLocation(RunContext runContext) throws IllegalVariableEvaluationException {
+    static String validatedProxyLocation(RunContext runContext, ProxyConfiguration proxy) throws IllegalVariableEvaluationException {
         if (proxy == null) {
             return null;
         }
