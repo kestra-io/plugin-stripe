@@ -95,7 +95,7 @@ class ProxyTest {
             if (requestLine == null) {
                 return;
             }
-            Map<String, String> headers = new ConcurrentHashMap<>();
+            var headers = new ConcurrentHashMap<String, String>();
             String line;
             while ((line = readLine(in)) != null && !line.isEmpty()) {
                 var idx = line.indexOf(':');
