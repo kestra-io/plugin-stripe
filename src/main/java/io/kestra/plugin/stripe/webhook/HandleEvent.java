@@ -9,6 +9,7 @@ import com.stripe.net.Webhook;
 
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
@@ -19,7 +20,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -28,7 +28,10 @@ import io.kestra.core.models.annotations.PluginProperty;
 @NoArgsConstructor
 @Schema(
     title = "Validate and parse Stripe webhooks",
-    description = "Validates Stripe webhook signatures with the endpoint secret, then returns the event id/type plus the deserialized data map. Fails fast on signature mismatch; provide the raw request body and the `Stripe-Signature` header as received."
+    description = """
+        Validates Stripe webhook signatures with the endpoint secret, then returns the event id/type plus the deserialized data map. \
+        The `proxy` property has no effect here because signature verification is local and makes no Stripe API call. \
+        Fails fast on signature mismatch; provide the raw request body and the `Stripe-Signature` header as received."""
 )
 @Plugin(
     examples = {
