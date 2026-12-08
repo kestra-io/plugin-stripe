@@ -84,7 +84,7 @@ public class List extends AbstractStripe implements RunnableTask<List.Output> {
             .map(customer ->
             {
                 try {
-                    String json = customer.getLastResponse().body();
+                    String json = customer.toJson();
                     return JacksonMapper.ofJson().readValue(json, new TypeReference<Map<String, Object>>() {
                     });
                 } catch (Exception ex) {
